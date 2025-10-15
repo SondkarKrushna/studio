@@ -1,11 +1,13 @@
 'use client';
 
-import { useAuth } from '@/hooks/use-auth';
+import { useAuth, useUser } from '@/firebase';
+import { initiateEmailSignIn } from '@/firebase/non-blocking-login';
 import { useRouter } from 'next/navigation';
 import React, { useEffect } from 'react';
 import { Button } from './ui/button';
 import Spinner from './ui/spinner';
 import { Logo } from './icons/logo';
+import { signInWithPopup, GoogleAuthProvider } from 'firebase/auth';
 
 function GoogleIcon() {
     return (
@@ -17,7 +19,8 @@ function GoogleIcon() {
 
 
 export default function LoginPage() {
-  const { user, loading, signInWithGoogle } = useAuth();
+  const { user, isUserLoading } = useUser();
+  const auth = useAuth();
   const router = useRouter();
 
   useEffect(() => {
@@ -26,7 +29,16 @@ export default function LoginPage() {
     }
   }, [user, router]);
 
-  if (loading || user) {
+  const handleSignIn = async () => {
+    const provider = new GoogleAuthProvider();
+    try {
+      await signInWithPopup(auth, provider);
+    } catch (error) {
+      console.error('Error signing in with Google', error);
+    }
+  };
+
+  if (isUserLoading || user) {
     return (
       <div className="flex h-screen w-full items-center justify-center bg-background">
         <Spinner size="lg" />
@@ -45,12 +57,12 @@ export default function LoginPage() {
           Your personal AI-powered learning companion.
         </p>
         <Button
-          onClick={signInWithGoogle}
-          disabled={loading}
+          onClick={handleSignIn}
+          disabled={isUserLoading}
           className="mt-8 w-full"
           size="lg"
         >
-          {loading ? (
+          {isUserLoading ? (
             <Spinner />
           ) : (
             <>

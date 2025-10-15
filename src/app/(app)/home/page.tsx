@@ -2,11 +2,12 @@
 
 import { EmotionInputForm } from '@/components/emotion-input-form';
 import { FeedbackCard } from '@/components/feedback-card';
+import { useUser } from '@/firebase';
 import { useAppState } from '@/hooks/use-app-state';
-import { useAuth } from '@/hooks/use-auth';
+
 
 export default function HomePage() {
-  const { user } = useAuth();
+  const { user } = useUser();
   const { emotionHistory } = useAppState();
 
   const latestRecord = emotionHistory.length > 0 ? emotionHistory[0] : null;

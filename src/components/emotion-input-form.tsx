@@ -3,7 +3,7 @@
 import { useFormState, useFormStatus } from 'react-dom';
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import { submitEmotion, FormState } from '@/app/actions';
-import { useAuth } from '@/hooks/use-auth';
+import { useUser } from '@/firebase';
 import { useAppState } from '@/hooks/use-app-state';
 import { Input } from './ui/input';
 import { Button } from './ui/button';
@@ -31,7 +31,7 @@ const emojiSuggestions = ['😊', '🤔', '🎉', '😥', '🔥'];
 
 export function EmotionInputForm() {
   const [state, formAction] = useFormState(submitEmotion, initialState);
-  const { user } = useAuth();
+  const { user } = useUser();
   const { addEmotionRecord } = useAppState();
   const { toast } = useToast();
   const formRef = useRef<HTMLFormElement>(null);

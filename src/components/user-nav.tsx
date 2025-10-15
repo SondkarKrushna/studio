@@ -11,11 +11,21 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { useAuth } from '@/hooks/use-auth';
+import { useAuth, useUser } from '@/firebase';
+import { signOut as firebaseSignOut } from 'firebase/auth';
 import { LogOut } from 'lucide-react';
 
 export function UserNav() {
-  const { user, signOut } = useAuth();
+  const { user } = useUser();
+  const auth = useAuth();
+
+  const signOut = async () => {
+    try {
+      await firebaseSignOut(auth);
+    } catch (error) {
+      console.error('Error signing out', error);
+    }
+  };
 
   if (!user) {
     return null;
