@@ -1,13 +1,12 @@
 'use client';
 
 import { useAuth } from '@/firebase';
-import { initiateEmailSignIn } from '@/firebase/non-blocking-login';
 import { useRouter } from 'next/navigation';
 import React, { useState } from 'react';
 import { Button } from './ui/button';
 import Spinner from './ui/spinner';
 import { Logo } from './icons/logo';
-import { signInWithPopup, GoogleAuthProvider, GithubAuthProvider } from 'firebase/auth';
+import { signInWithPopup, GoogleAuthProvider, GithubAuthProvider, signInWithEmailAndPassword } from 'firebase/auth';
 import { Input } from './ui/input';
 import { Label } from './ui/label';
 import { Separator } from './ui/separator';
@@ -41,9 +40,13 @@ export default function LoginPage() {
     setIsLoading(true);
     setError(null);
     try {
-      await initiateEmailSignIn(auth, email, password);
+      await signInWithEmailAndPassword(auth, email, password);
     } catch (error: any) {
-      setError(error.message);
+      if (error.code === 'auth/invalid-credential' || error.code === 'auth/user-not-found' || error.code === 'auth/wrong-password') {
+        setError('Invalid email or password. Please try again.');
+      } else {
+        setError(error.message);
+      }
     } finally {
       setIsLoading(false);
     }
