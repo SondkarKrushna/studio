@@ -1,7 +1,7 @@
 'use client';
 
 import { useFormStatus } from 'react-dom';
-import { FormEvent, useEffect, useRef, useState, useActionState } from 'react';
+import { useEffect, useRef, useState, useActionState } from 'react';
 import { submitEmotion, EmotionFormState } from '@/app/actions';
 import { useUser } from '@/firebase';
 import { useAppState } from '@/hooks/use-app-state';
@@ -60,16 +60,10 @@ export function EmotionInputForm() {
     formRef.current?.querySelector('input')?.focus();
   };
 
-  const onFormSubmit = (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const formData = new FormData(e.currentTarget);
-    formAction(formData);
-  };
-
   return (
     <Card>
       <CardContent className="p-6">
-        <form ref={formRef} onSubmit={onFormSubmit} className="space-y-4">
+        <form ref={formRef} action={formAction} className="space-y-4">
           <input type="hidden" name="userId" value={user?.uid} />
           <div className="flex flex-col gap-4 md:flex-row">
             <Input
