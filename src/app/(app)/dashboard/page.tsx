@@ -3,11 +3,12 @@
 import { EmotionHistoryTable } from '@/components/dashboard/emotion-history-table';
 import { EmotionTrendChart } from '@/components/dashboard/emotion-trend-chart';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import Spinner from '@/components/ui/spinner';
 import { useAppState } from '@/hooks/use-app-state';
 import { Lightbulb } from 'lucide-react';
 
 export default function DashboardPage() {
-  const { emotionHistory } = useAppState();
+  const { emotionHistory, isLoading } = useAppState();
 
   return (
     <div className="flex-1 space-y-8 p-4 pt-6 md:p-8">
@@ -17,7 +18,11 @@ export default function DashboardPage() {
         </h1>
       </div>
 
-      {emotionHistory.length === 0 ? (
+      {isLoading ? (
+        <div className="flex justify-center p-12">
+            <Spinner size="lg" />
+        </div>
+      ) : emotionHistory.length === 0 ? (
         <Card className="flex flex-col items-center justify-center p-12 text-center">
             <Lightbulb className="mb-4 h-16 w-16 text-accent" />
             <CardHeader>

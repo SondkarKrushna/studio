@@ -1,12 +1,15 @@
 'use client';
 
 import { EmotionRecord } from '@/lib/types';
-import { createContext, useState, ReactNode } from 'react';
-import { MOCK_EMOTION_HISTORY } from '@/lib/mock-data';
+import { createContext, useState, ReactNode, useEffect } from 'react';
+import { useCollection, useFirestore, useUser, useMemoFirebase } from '@/firebase';
+import { collection, query, orderBy } from 'firebase/firestore';
+
 
 interface AppStateContextType {
   emotionHistory: EmotionRecord[];
   addEmotionRecord: (record: EmotionRecord) => void;
+  isLoading: boolean;
 }
 
 export const AppStateContext = createContext<AppStateContextType | undefined>(
@@ -14,17 +17,36 @@ export const AppStateContext = createContext<AppStateContextType | undefined>(
 );
 
 export function AppStateProvider({ children }: { children: ReactNode }) {
-  const [emotionHistory, setEmotionHistory] = useState<EmotionRecord[]>(MOCK_EMOTION_HISTORY);
+  const [localHistory, setLocalHistory] = useState<EmotionRecord[]>([]);
+  const { user } = useUser();
+  const firestore = useFirestore();
+
+  const emotionEntriesQuery = useMemoFirebase(() => {
+    if (!user || !firestore) return null;
+    return query(
+        collection(firestore, 'users', user.uid, 'emotionEntries'),
+        orderBy('timestamp', 'desc')
+    );
+  }, [user, firestore]);
+
+  const { data: firestoreHistory, isLoading } = useCollection<EmotionRecord>(emotionEntriesQuery);
 
   const addEmotionRecord = (record: EmotionRecord) => {
-    setEmotionHistory((prevHistory) => [record, ...prevHistory]);
+    setLocalHistory((prevHistory) => [record, ...prevHistory]);
   };
 
-  const value = { emotionHistory, addEmotionRecord };
+  const emotionHistory = (firestoreHistory ?? []).concat(
+    localHistory.filter(
+      (local) => !firestoreHistory?.some((remote) => remote.id === local.id)
+    )
+  ).sort((a, b) => b.timestamp - a.timestamp);
+
+
+  const value = { emotionHistory, addEmotionRecord, isLoading };
 
   return (
     <AppStateContext.Provider value={value}>
       {children}
-    </AppStateContext.Provider>
+    </AppState-context.Provider>
   );
 }

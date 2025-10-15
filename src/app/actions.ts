@@ -7,9 +7,8 @@ import { z } from 'zod';
 import { getAuth } from 'firebase-admin/auth';
 import { initializeAdmin } from '@/firebase/admin';
 import { UserRecord } from 'firebase-admin/lib/auth/user-record';
-import { setDoc, doc } from 'firebase/firestore';
-import { getSdks } from '@/firebase';
-import { initializeFirebase } from '@/firebase';
+import { doc } from 'firebase/firestore';
+import { getSdks, setDocumentNonBlocking } from '@/firebase';
 
 const emotionFormSchema = z.object({
   userId: z.string(),
@@ -56,14 +55,19 @@ export async function submitEmotion(
     }
     const feedback = feedbackResult.feedback;
 
+    const recordId = new Date().toISOString();
     const newRecord: EmotionRecord = {
-      id: new Date().toISOString(),
+      id: recordId,
       userId,
       input,
       emotion,
       feedback,
       timestamp: Date.now(),
     };
+
+    const { firestore } = getSdks();
+    const docRef = doc(firestore, 'users', userId, 'emotionEntries', recordId);
+    setDocumentNonBlocking(docRef, newRecord, { merge: true });
     
     return { success: true, message: 'Feedback generated.', newRecord };
   } catch (error) {
