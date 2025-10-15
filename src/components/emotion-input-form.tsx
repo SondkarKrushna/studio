@@ -1,7 +1,7 @@
 'use client';
 
-import { useFormState, useFormStatus } from 'react-dom';
-import { FormEvent, useEffect, useRef, useState } from 'react';
+import { useFormStatus } from 'react-dom';
+import { FormEvent, useEffect, useRef, useState, useActionState } from 'react';
 import { submitEmotion, EmotionFormState } from '@/app/actions';
 import { useUser } from '@/firebase';
 import { useAppState } from '@/hooks/use-app-state';
@@ -30,7 +30,7 @@ function SubmitButton() {
 const emojiSuggestions = ['😊', '🤔', '🎉', '😥', '🔥'];
 
 export function EmotionInputForm() {
-  const [state, formAction] = useFormState(submitEmotion, initialState);
+  const [state, formAction] = useActionState(submitEmotion, initialState);
   const { user } = useUser();
   const { addEmotionRecord } = useAppState();
   const { toast } = useToast();
