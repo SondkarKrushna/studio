@@ -1,0 +1,123 @@
+{
+  "entities": {
+    "User": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "User",
+      "type": "object",
+      "description": "Represents a user of the EmotiLearn platform.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the User entity."
+        },
+        "firebaseUid": {
+          "type": "string",
+          "description": "The Firebase UID associated with the user."
+        },
+        "email": {
+          "type": "string",
+          "description": "The email address of the user.",
+          "format": "email"
+        },
+        "name": {
+          "type": "string",
+          "description": "The name of the user."
+        }
+      },
+      "required": [
+        "id",
+        "firebaseUid",
+        "email",
+        "name"
+      ]
+    },
+    "EmotionEntry": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "EmotionEntry",
+      "type": "object",
+      "description": "Represents a single emotion entry recorded for a user.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the EmotionEntry entity."
+        },
+        "userId": {
+          "type": "string",
+          "description": "Reference to User. (Relationship: User 1:N EmotionEntry)"
+        },
+        "input": {
+          "type": "string",
+          "description": "The text or emoji input provided by the user."
+        },
+        "detectedEmotion": {
+          "type": "string",
+          "description": "The emotion detected from the user input (e.g., happy, sad, confused)."
+        },
+        "feedback": {
+          "type": "string",
+          "description": "The adaptive feedback generated for the user based on their detected emotion."
+        },
+        "timestamp": {
+          "type": "string",
+          "description": "The timestamp of when the emotion entry was recorded.",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "userId",
+        "input",
+        "detectedEmotion",
+        "feedback",
+        "timestamp"
+      ]
+    }
+  },
+  "auth": {
+    "providers": [
+      "password",
+      "anonymous"
+    ]
+  },
+  "firestore": {
+    "structure": [
+      {
+        "path": "/users/{userId}",
+        "definition": {
+          "entityName": "User",
+          "schema": {
+            "$ref": "#/backend/entities/User"
+          },
+          "description": "Stores user profiles. Document ID is the userId.",
+          "params": [
+            {
+              "name": "userId",
+              "description": "The unique identifier for the user."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/users/{userId}/emotionEntries/{emotionEntryId}",
+        "definition": {
+          "entityName": "EmotionEntry",
+          "schema": {
+            "$ref": "#/backend/entities/EmotionEntry"
+          },
+          "description": "Stores emotion entries for a specific user.  Document ID is emotionEntryId.",
+          "params": [
+            {
+              "name": "userId",
+              "description": "The unique identifier for the user."
+            },
+            {
+              "name": "emotionEntryId",
+              "description": "The unique identifier for the emotion entry."
+            }
+          ]
+        }
+      }
+    ],
+    "reasoning": "The Firestore structure is designed to ensure authorization independence, clarity, and scalability, aligning with the specified principles. It leverages path-based ownership for user-specific data and avoids `get()` calls in security rules by denormalizing authorization data where necessary.  All `list` operations are secured via structural segregation. The structure facilitates robust security rules and straightforward debugging.\n\n*   **Users Collection:** Stores user profiles, indexed by `userId` (document ID). This provides a direct path to user data, which enhances security and efficiency. Firebase Authentication UID is stored to link authentication with user data.\n*   **EmotionEntries Collection:** Stores emotion entries specific to each user under a subcollection, enabling direct ownership via path-based rules. The `userId` field is present in each document and matches the parent `userId` to enforce consistent relationships. No additional authorization data is denormalized because the path itself defines the authorization context.\n\nThis structure supports the required QAPs. Path-based ownership eliminates the need for complex `get()` calls in security rules, ensuring authorization independence and enabling secure `list` operations, due to structural segregation."
+  }
+}

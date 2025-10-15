@@ -1,0 +1,129 @@
+/**
+ * @fileoverview Firestore Security Rules for the EmotiLearn platform.
+ *
+ * Core Philosophy:
+ * This ruleset enforces a strict user-ownership model. Each user can only access their own profile
+ * and emotion entries. This ensures data privacy and prevents unauthorized access.
+ *
+ * Data Structure:
+ * - /users/{userId}: Stores user profiles, with the document ID matching the Firebase Auth UID.
+ * - /users/{userId}/emotionEntries/{emotionEntryId}: Stores emotion entries for each user as a subcollection
+ *   under their respective user document.
+ *
+ * Key Security Decisions:
+ * - Users can only create, read, update, and delete their own user documents and emotion entries.
+ * - Listing of all users is disallowed. Only listing of a user's own emotion entries is allowed.
+ * - The 'firebaseUid' field in the /users/{userId} document must match the authenticated user's UID upon creation to link accounts.
+ * - The 'userId' field in the /users/{userId}/emotionEntries/{emotionEntryId} document must match the parent 'userId' path segment.
+ *
+ * Denormalization for Authorization:
+ * - The 'userId' is present in both the path and the EmotionEntry document itself, ensuring consistent ownership.
+ *
+ * Structural Segregation:
+ * - EmotionEntries are stored in a user-specific subcollection, enabling secure list operations.
+ */
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    /**
+     * @description Secures the user profiles collection.
+     * @path /users/{userId}
+     * @allow (create) - User with UID 'user_abc' can create their profile if request.auth.uid == 'user_abc'. The 'id' and 'firebaseUid' fields must also match.
+     * @allow (get) - User with UID 'user_abc' can get their profile at /users/user_abc.
+     * @allow (update) - User with UID 'user_abc' can update their profile at /users/user_abc.
+     * @allow (delete) - User with UID 'user_abc' can delete their profile at /users/user_abc.
+     * @deny (create) - User with UID 'user_xyz' cannot create a profile at /users/user_abc.
+     * @deny (get) - User with UID 'user_xyz' cannot get the profile at /users/user_abc.
+     * @deny (update) - User with UID 'user_xyz' cannot update the profile at /users/user_abc.
+     * @deny (delete) - User with UID 'user_xyz' cannot delete the profile at /users/user_abc.
+     * @principle Enforces document ownership for all operations.
+     */
+    match /users/{userId} {
+      // Check if the user is signed in
+      function isSignedIn() {
+        return request.auth != null;
+      }
+
+      // Check if the requested user id matches the authenticated user id
+      function isOwner(userId) {
+        return request.auth.uid == userId;
+      }
+
+      // Check if the user is an existing owner of the document
+      function isExistingOwner(userId) {
+        return isOwner(userId) && resource != null;
+      }
+
+      // Allow users to read their own profiles
+      allow get: if isOwner(userId);
+
+      // Disallow listing all users
+      allow list: if false;
+
+      // Allow users to create their own profiles, enforcing that the 'id' and 'firebaseUid' matches the authenticated user's UID.
+      allow create: if isSignedIn()
+                      && isOwner(userId)
+                      && request.resource.data.id == request.auth.uid
+                      && request.resource.data.firebaseUid == request.auth.uid;
+
+      // Allow users to update their own profiles. Enforce immutability for 'id' and 'firebaseUid'.
+      allow update: if isExistingOwner(userId)
+                      && request.resource.data.id == resource.data.id
+                      && request.resource.data.firebaseUid == resource.data.firebaseUid;
+
+      // Allow users to delete their own profiles.
+      allow delete: if isExistingOwner(userId);
+    }
+
+    /**
+     * @description Secures the emotion entries subcollection for each user.
+     * @path /users/{userId}/emotionEntries/{emotionEntryId}
+     * @allow (create) - User 'user_abc' can create an emotion entry under /users/user_abc/emotionEntries/{entryId} if the userId field matches.
+     * @allow (get) - User 'user_abc' can get an emotion entry under /users/user_abc/emotionEntries/{entryId}.
+     * @allow (list) - User 'user_abc' can list their own emotion entries under /users/user_abc/emotionEntries.
+     * @allow (update) - User 'user_abc' can update their emotion entry under /users/user_abc/emotionEntries/{entryId}.
+     * @allow (delete) - User 'user_abc' can delete their emotion entry under /users/user_abc/emotionEntries/{entryId}.
+     * @deny (create) - User 'user_xyz' cannot create an emotion entry under /users/user_abc/emotionEntries/{entryId}.
+     * @deny (get) - User 'user_xyz' cannot get an emotion entry under /users/user_abc/emotionEntries/{entryId}.
+     * @deny (list) - User 'user_xyz' cannot list emotion entries under /users/user_abc/emotionEntries.
+     * @deny (update) - User 'user_xyz' cannot update an emotion entry under /users/user_abc/emotionEntries/{entryId}.
+     * @deny (delete) - User 'user_xyz' cannot delete an emotion entry under /users/user_abc/emotionEntries/{entryId}.
+     * @principle Enforces strict ownership and relational integrity for emotion entries.
+     */
+    match /users/{userId}/emotionEntries/{emotionEntryId} {
+      // Check if the user is signed in
+      function isSignedIn() {
+        return request.auth != null;
+      }
+
+      // Check if the requested user id matches the authenticated user id
+      function isOwner(userId) {
+        return request.auth.uid == userId;
+      }
+
+      // Check if the user is an existing owner of the document
+      function isExistingOwner(userId) {
+        return isOwner(userId) && resource != null;
+      }
+
+      // Allow users to read their own emotion entries
+      allow get: if isOwner(userId);
+
+      // Allow users to list their own emotion entries
+      allow list: if isOwner(userId);
+
+      // Allow users to create emotion entries, enforcing that the 'userId' matches the path.
+      allow create: if isSignedIn()
+                      && isOwner(userId)
+                      && request.resource.data.userId == userId;
+
+      // Allow users to update their own emotion entries, enforcing that the 'userId' cannot be changed.
+      allow update: if isExistingOwner(userId)
+                      && request.resource.data.userId == resource.data.userId;
+
+      // Allow users to delete their own emotion entries
+      allow delete: if isExistingOwner(userId);
+    }
+  }
+}
