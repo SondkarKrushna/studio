@@ -107,8 +107,15 @@ export async function signUpWithEmail(formData: FormData): Promise<SignUpFormSta
   const { name, email, password } = validatedFields.data;
 
   try {
-    initializeAdmin();
-    const auth = getAuth();
+    const adminApp = initializeAdmin();
+    if (!adminApp) {
+        return {
+            success: false,
+            message: 'Server is not configured for email sign-up. Please use Google or GitHub.',
+        };
+    }
+
+    const auth = getAuth(adminApp);
     
     const userRecord = await auth.createUser({
       email,
