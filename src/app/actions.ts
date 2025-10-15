@@ -7,8 +7,6 @@ import { z } from 'zod';
 import { getAuth } from 'firebase-admin/auth';
 import { initializeAdmin } from '@/firebase/admin';
 import { UserRecord } from 'firebase-admin/lib/auth/user-record';
-import { getFirestore } from 'firebase-admin/firestore';
-import { setDocumentNonBlocking } from '@/firebase';
 
 const emotionFormSchema = z.object({
   userId: z.string(),
@@ -18,7 +16,7 @@ const emotionFormSchema = z.object({
 export type EmotionFormState = {
   success: boolean;
   message: string;
-  newRecord?: EmotionRecord;
+  newRecord?: Omit<EmotionRecord, 'id' | 'timestamp'> & { id?: string, timestamp?: number};
 };
 
 export async function submitEmotion(
@@ -54,27 +52,13 @@ export async function submitEmotion(
       throw new Error('Failed to generate feedback.');
     }
     const feedback = feedbackResult.feedback;
-
-    const recordId = new Date().toISOString();
-    const newRecord: EmotionRecord = {
-      id: recordId,
+    
+    const newRecord = {
       userId,
       input,
       emotion,
       feedback,
-      timestamp: Date.now(),
     };
-
-    const adminApp = initializeAdmin();
-    if (!adminApp) {
-        throw new Error('Server is not configured for Firestore operations.');
-    }
-    const firestore = getFirestore(adminApp);
-    const docRef = firestore.doc(`users/${userId}/emotionEntries/${recordId}`);
-    
-    // Using await here because we are on the server and want to ensure the operation completes.
-    // The client-side will still get an optimistic update from AppStateProvider.
-    await docRef.set(newRecord, { merge: true });
     
     return { success: true, message: 'Feedback generated.', newRecord };
   } catch (error) {

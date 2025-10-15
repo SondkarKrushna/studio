@@ -3,7 +3,7 @@
 import { useFormStatus } from 'react-dom';
 import { useEffect, useRef, useState, useActionState } from 'react';
 import { submitEmotion, EmotionFormState } from '@/app/actions';
-import { useUser } from '@/firebase';
+import { useUser, useFirestore, setDocumentNonBlocking } from '@/firebase';
 import { useAppState } from '@/hooks/use-app-state';
 import { Input } from './ui/input';
 import { Button } from './ui/button';
@@ -11,6 +11,8 @@ import Spinner from './ui/spinner';
 import { useToast } from '@/hooks/use-toast';
 import { Send } from 'lucide-react';
 import { Card, CardContent } from './ui/card';
+import { doc } from 'firebase/firestore';
+import { EmotionRecord } from '@/lib/types';
 
 const initialState: EmotionFormState = {
   success: false,
@@ -32,14 +34,26 @@ const emojiSuggestions = ['😊', '🤔', '🎉', '😥', '🔥'];
 export function EmotionInputForm() {
   const [state, formAction] = useActionState(submitEmotion, initialState);
   const { user } = useUser();
+  const firestore = useFirestore();
   const { addEmotionRecord } = useAppState();
   const { toast } = useToast();
   const formRef = useRef<HTMLFormElement>(null);
   const [inputValue, setInputValue] = useState('');
 
   useEffect(() => {
-    if (state.success && state.newRecord) {
-      addEmotionRecord(state.newRecord);
+    if (state.success && state.newRecord && user && firestore) {
+      const recordId = new Date().toISOString();
+      const newRecord: EmotionRecord = {
+        ...state.newRecord,
+        id: recordId,
+        timestamp: Date.now(),
+      };
+      
+      const docRef = doc(firestore, 'users', user.uid, 'emotionEntries', recordId);
+      setDocumentNonBlocking(docRef, newRecord, { merge: true });
+
+      addEmotionRecord(newRecord);
+      
       formRef.current?.reset();
       setInputValue('');
       toast({
@@ -53,7 +67,7 @@ export function EmotionInputForm() {
         description: state.message,
       });
     }
-  }, [state, addEmotionRecord, toast]);
+  }, [state, addEmotionRecord, toast, user, firestore]);
 
   const handleEmojiClick = (emoji: string) => {
     setInputValue((prev) => (prev ? `${prev} ${emoji}` : emoji));
