@@ -47,6 +47,6 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   return (
     <AppStateContext.Provider value={value}>
       {children}
-    </AppState-context.Provider>
+    </AppStateContext.Provider>
   );
 }
