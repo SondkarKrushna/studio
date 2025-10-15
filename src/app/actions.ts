@@ -4,23 +4,29 @@ import { analyzeStudentEmotion } from '@/ai/flows/analyze-student-emotion';
 import { generateAdaptiveFeedback } from '@/ai/flows/generate-adaptive-feedback';
 import { Emotion, EmotionRecord } from '@/lib/types';
 import { z } from 'zod';
+import { getAuth } from 'firebase-admin/auth';
+import { initializeAdmin } from '@/firebase/admin';
+import { UserRecord } from 'firebase-admin/lib/auth/user-record';
+import { setDoc, doc } from 'firebase/firestore';
+import { getSdks } from '@/firebase';
+import { initializeFirebase } from '@/firebase';
 
-const formSchema = z.object({
+const emotionFormSchema = z.object({
   userId: z.string(),
   input: z.string().min(1, 'Please enter how you are feeling.'),
 });
 
-export type FormState = {
+export type EmotionFormState = {
   success: boolean;
   message: string;
   newRecord?: EmotionRecord;
 };
 
 export async function submitEmotion(
-  prevState: FormState,
+  prevState: EmotionFormState,
   formData: FormData
-): Promise<FormState> {
-  const validatedFields = formSchema.safeParse({
+): Promise<EmotionFormState> {
+  const validatedFields = emotionFormSchema.safeParse({
     userId: formData.get('userId'),
     input: formData.get('input'),
   });
@@ -58,9 +64,6 @@ export async function submitEmotion(
       feedback,
       timestamp: Date.now(),
     };
-
-    // In a real application, you would save this record to a database (e.g., MongoDB).
-    // For this example, we are returning it to be managed by the client state.
     
     return { success: true, message: 'Feedback generated.', newRecord };
   } catch (error) {
@@ -70,5 +73,63 @@ export async function submitEmotion(
       success: false,
       message: `Error: ${errorMessage}`,
     };
+  }
+}
+
+const signUpSchema = z.object({
+  name: z.string().min(2, 'Name must be at least 2 characters.'),
+  email: z.string().email('Invalid email address.'),
+  password: z.string().min(6, 'Password must be at least 6 characters.'),
+});
+
+export type SignUpFormState = {
+  success: boolean;
+  message: string;
+  user?: UserRecord;
+};
+
+export async function signUpWithEmail(formData: FormData): Promise<SignUpFormState> {
+  const validatedFields = signUpSchema.safeParse({
+    name: formData.get('name'),
+    email: formData.get('email'),
+    password: formData.get('password'),
+  });
+
+  if (!validatedFields.success) {
+    const errors = validatedFields.error.flatten().fieldErrors;
+    const message = Object.values(errors).flat().join(', ');
+    return {
+      success: false,
+      message: message ?? 'Invalid input.',
+    };
+  }
+
+  const { name, email, password } = validatedFields.data;
+
+  try {
+    initializeAdmin();
+    const auth = getAuth();
+    
+    const userRecord = await auth.createUser({
+      email,
+      password,
+      displayName: name,
+    });
+    
+    // This part is client-side in the original design.
+    // To do it on the server, we need to initialize a client SDK instance or use Admin SDK for firestore.
+    // For simplicity, we'll assume the user profile document is created on the client upon first login
+    // or through another mechanism. A more robust solution might use a Cloud Function triggered on user creation.
+    
+    return { success: true, message: 'User created successfully.', user: userRecord };
+  } catch (error: any) {
+    console.error('Error creating user:', error);
+    let message = 'An unexpected error occurred.';
+    if (error.code === 'auth/email-already-exists') {
+      message = 'This email address is already in use.';
+    } else if (error.code === 'auth/weak-password') {
+      message = 'The password is too weak.';
+    }
+    return { success: false, message };
   }
 }

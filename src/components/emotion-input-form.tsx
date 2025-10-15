@@ -2,7 +2,7 @@
 
 import { useFormState, useFormStatus } from 'react-dom';
 import { FormEvent, useEffect, useRef, useState } from 'react';
-import { submitEmotion, FormState } from '@/app/actions';
+import { submitEmotion, EmotionFormState } from '@/app/actions';
 import { useUser } from '@/firebase';
 import { useAppState } from '@/hooks/use-app-state';
 import { Input } from './ui/input';
@@ -12,7 +12,7 @@ import { useToast } from '@/hooks/use-toast';
 import { Send } from 'lucide-react';
 import { Card, CardContent } from './ui/card';
 
-const initialState: FormState = {
+const initialState: EmotionFormState = {
   success: false,
   message: '',
 };

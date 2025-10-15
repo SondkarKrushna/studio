@@ -1,13 +1,17 @@
 'use client';
 
-import { useAuth, useUser } from '@/firebase';
+import { useAuth } from '@/firebase';
 import { initiateEmailSignIn } from '@/firebase/non-blocking-login';
 import { useRouter } from 'next/navigation';
-import React, { useEffect } from 'react';
+import React, { useState } from 'react';
 import { Button } from './ui/button';
 import Spinner from './ui/spinner';
 import { Logo } from './icons/logo';
 import { signInWithPopup, GoogleAuthProvider, GithubAuthProvider } from 'firebase/auth';
+import { Input } from './ui/input';
+import { Label } from './ui/label';
+import { Separator } from './ui/separator';
+import Link from 'next/link';
 
 function GoogleIcon() {
     return (
@@ -25,87 +29,89 @@ function GithubIcon() {
   )
 }
 
-
 export default function LoginPage() {
-  const { user, isUserLoading } = useUser();
   const auth = useAuth();
-  const router = useRouter();
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (user) {
-      router.replace('/home');
-    }
-  }, [user, router]);
-
-  const handleGoogleSignIn = async () => {
-    const provider = new GoogleAuthProvider();
+  const handleEmailSignIn = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsLoading(true);
+    setError(null);
     try {
-      await signInWithPopup(auth, provider);
-    } catch (error) {
-      console.error('Error signing in with Google', error);
+      await initiateEmailSignIn(auth, email, password);
+    } catch (error: any) {
+      setError(error.message);
+    } finally {
+      setIsLoading(false);
     }
   };
 
-  const handleGitHubSignIn = async () => {
-    const provider = new GithubAuthProvider();
+  const handleProviderSignIn = async (provider: GoogleAuthProvider | GithubAuthProvider) => {
+    setIsLoading(true);
+    setError(null);
     try {
       await signInWithPopup(auth, provider);
-    } catch (error) {
-      console.error('Error signing in with GitHub', error);
+    } catch (error: any) {
+      console.error(`Error signing in with ${provider.providerId}`, error);
+      setError(error.message);
+    } finally {
+      setIsLoading(false);
     }
-  }
+  };
 
-  if (isUserLoading || user) {
-    return (
-      <div className="flex h-screen w-full items-center justify-center bg-background">
-        <Spinner size="lg" />
-      </div>
-    );
-  }
-
+  const handleGoogleSignIn = () => handleProviderSignIn(new GoogleAuthProvider());
+  const handleGitHubSignIn = () => handleProviderSignIn(new GithubAuthProvider());
+  
   return (
     <main className="flex h-screen w-full flex-col items-center justify-center p-4">
-      <div className="w-full max-w-sm rounded-xl border bg-card p-8 text-center shadow-lg">
+      <div className="w-full max-w-sm rounded-xl border bg-card p-8 text-card-foreground shadow-lg">
         <div className="mx-auto mb-6 flex h-20 w-20 items-center justify-center rounded-full bg-primary/10">
           <Logo className="h-12 w-12 text-primary" />
         </div>
-        <h1 className="font-headline text-3xl font-bold">Welcome to EmotiLearn</h1>
+        <h1 className="font-headline text-3xl font-bold">Welcome Back!</h1>
         <p className="mt-2 text-muted-foreground">
-          Your personal AI-powered learning companion.
+          Sign in to continue your emotional journey.
         </p>
-        <div className="mt-8 flex flex-col gap-4">
-            <Button
-            onClick={handleGoogleSignIn}
-            disabled={isUserLoading}
-            className="w-full"
-            size="lg"
-            >
-            {isUserLoading ? (
-                <Spinner />
-            ) : (
-                <>
-                <GoogleIcon />
-                Sign in with Google
-                </>
-            )}
-            </Button>
-            <Button
-            onClick={handleGitHubSignIn}
-            disabled={isUserLoading}
-            className="w-full"
-            size="lg"
-            variant="secondary"
-            >
-            {isUserLoading ? (
-                <Spinner />
-            ) : (
-                <>
-                <GithubIcon />
-                Sign in with GitHub
-                </>
-            )}
-            </Button>
+        
+        <form onSubmit={handleEmailSignIn} className="mt-8 space-y-4">
+          <div className="space-y-2">
+            <Label htmlFor="email">Email</Label>
+            <Input id="email" type="email" placeholder="m@example.com" required value={email} onChange={(e) => setEmail(e.target.value)} />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="password">Password</Label>
+            <Input id="password" type="password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+          </div>
+          {error && <p className="text-sm text-destructive">{error}</p>}
+          <Button type="submit" disabled={isLoading} className="w-full">
+            {isLoading ? <Spinner /> : 'Sign In'}
+          </Button>
+        </form>
+
+        <div className="my-6 flex items-center">
+          <Separator className="flex-1" />
+          <span className="mx-4 text-xs uppercase text-muted-foreground">Or</span>
+          <Separator className="flex-1" />
         </div>
+
+        <div className="flex flex-col gap-4">
+          <Button onClick={handleGoogleSignIn} disabled={isLoading} variant="outline" className="w-full">
+            <GoogleIcon /> Sign in with Google
+          </Button>
+          <Button onClick={handleGitHubSignIn} disabled={isLoading} variant="outline" className="w-full">
+            <GithubIcon /> Sign in with GitHub
+          </Button>
+        </div>
+
+        <p className="mt-8 text-center text-sm text-muted-foreground">
+          Don&apos;t have an account?{' '}
+          <Link href="/signup" className="font-medium text-primary hover:underline">
+            Sign up
+          </Link>
+        </p>
       </div>
     </main>
   );

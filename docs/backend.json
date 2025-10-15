@@ -76,7 +76,8 @@
   "auth": {
     "providers": [
       "google.com",
-      "github.com"
+      "github.com",
+      "password"
     ]
   },
   "firestore": {
