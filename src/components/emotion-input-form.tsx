@@ -21,13 +21,12 @@ const initialState: EmotionFormState = {
 };
 
 function SubmitButton() {
-  const [isPending, startTransition] = useTransition();
-  const { pending } = useActionState(async () => {}, null) || {pending: false};
+  const { pending } = useActionState(async () => {}, null) || { pending: false };
 
 
   return (
-    <Button type="submit" size="lg" disabled={pending || isPending} className="w-full md:w-auto">
-      {pending || isPending ? <Spinner /> : <Send />}
+    <Button type="submit" size="lg" disabled={pending} className="w-full md:w-auto">
+      {pending ? <Spinner /> : <Send />}
       <span>Send Feedback</span>
     </Button>
   );
@@ -99,39 +98,65 @@ function CameraEmotionForm({ onFormSubmit }: { onFormSubmit: (state: EmotionForm
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [hasCameraPermission, setHasCameraPermission] = useState(true);
   const [capturedImage, setCapturedImage] = useState<string | null>(null);
+  const { toast } = useToast();
 
   useEffect(() => {
-    async function getCameraPermission() {
+    let stream: MediaStream | null = null;
+  
+    const getCameraPermission = async () => {
+      if (capturedImage) return;
+  
       setIsCameraLoading(true);
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
         setHasCameraPermission(false);
         setIsCameraLoading(false);
+        toast({
+          variant: 'destructive',
+          title: 'Camera Not Supported',
+          description: 'Your browser does not support camera access.',
+        });
         return;
       }
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+        stream = await navigator.mediaDevices.getUserMedia({ video: true });
+        setHasCameraPermission(true);
         if (videoRef.current) {
           videoRef.current.srcObject = stream;
         }
-        setHasCameraPermission(true);
       } catch (error) {
         console.error('Error accessing camera:', error);
         setHasCameraPermission(false);
+        toast({
+          variant: 'destructive',
+          title: 'Camera Access Denied',
+          description: 'Please enable camera permissions in your browser settings.',
+        });
       } finally {
         setIsCameraLoading(false);
       }
-    }
-    if(!capturedImage) {
-      getCameraPermission();
-    }
-  }, [capturedImage]);
+    };
   
+    getCameraPermission();
+  
+    return () => {
+      if (stream) {
+        stream.getTracks().forEach(track => track.stop());
+      }
+    };
+  }, [capturedImage, toast]);
+
   useEffect(() => {
     if (state.success) {
         onFormSubmit(state);
         setCapturedImage(null);
+    } else if (!state.success && state.message) {
+        toast({
+            variant: 'destructive',
+            title: 'Oops!',
+            description: state.message
+        });
     }
-  }, [state, onFormSubmit]);
+  }, [state, onFormSubmit, toast]);
 
   const capturePhoto = () => {
     if (videoRef.current && canvasRef.current) {
@@ -146,7 +171,9 @@ function CameraEmotionForm({ onFormSubmit }: { onFormSubmit: (state: EmotionForm
         setCapturedImage(dataUri);
 
         const stream = video.srcObject as MediaStream;
-        stream.getTracks().forEach(track => track.stop());
+        if (stream) {
+          stream.getTracks().forEach(track => track.stop());
+        }
       }
     }
   };
@@ -155,7 +182,7 @@ function CameraEmotionForm({ onFormSubmit }: { onFormSubmit: (state: EmotionForm
     setCapturedImage(null);
   };
 
-  if (isCameraLoading) {
+  if (isCameraLoading && !capturedImage) {
     return <div className="flex justify-center p-8"><Spinner/></div>
   }
 
@@ -163,6 +190,9 @@ function CameraEmotionForm({ onFormSubmit }: { onFormSubmit: (state: EmotionForm
     <form action={formAction} className="space-y-4">
       <input type="hidden" name="userId" value={user?.uid} />
       {capturedImage && <input type="hidden" name="photoDataUri" value={capturedImage} />}
+      {/* This input is needed to satisfy the schema when a photo is present */}
+      <input type="hidden" name="input" value={capturedImage ? 'Photo' : ''} />
+
       <div className="relative aspect-video w-full overflow-hidden rounded-md border">
         {capturedImage ? (
             <img src={capturedImage} alt="Captured emotion" className="h-full w-full object-cover" />
@@ -170,7 +200,7 @@ function CameraEmotionForm({ onFormSubmit }: { onFormSubmit: (state: EmotionForm
             <video ref={videoRef} className="h-full w-full object-cover" autoPlay muted playsInline onLoadedData={() => setIsCameraLoading(false)} />
         )}
 
-        {!hasCameraPermission && (
+        {!hasCameraPermission && !isCameraLoading && (
             <div className="absolute inset-0 flex items-center justify-center bg-background/80">
                 <Alert variant="destructive" className="w-4/5">
                     <AlertTitle>Camera Access Required</AlertTitle>
@@ -212,11 +242,11 @@ export function EmotionInputForm() {
 
   const handleFormSubmit = (state: EmotionFormState) => {
     if (state.success && state.newRecord && user && firestore) {
-      const recordId = new Date().toISOString();
+      const recordId = state.newRecord.id || new Date().toISOString();
       const newRecord: EmotionRecord = {
         ...state.newRecord,
         id: recordId,
-        timestamp: Date.now(),
+        timestamp: state.newRecord.timestamp || Date.now(),
       };
       
       const docRef = doc(firestore, 'users', user.uid, 'emotionEntries', recordId);
