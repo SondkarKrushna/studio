@@ -1,6 +1,6 @@
 'use client';
 
-import { useActionState, useEffect, useRef, useState } from 'react';
+import { useActionState, useEffect, useRef, useState, useTransition } from 'react';
 import { Button } from './ui/button';
 import { Card, CardContent } from './ui/card';
 import { EmotionRecord } from '@/lib/types';
@@ -21,10 +21,13 @@ const initialState: EmotionFormState = {
 };
 
 function SubmitButton() {
-  const { pending } = useActionState();
+  const [isPending, startTransition] = useTransition();
+  const { pending } = useActionState(async () => {}, null) || {pending: false};
+
+
   return (
-    <Button type="submit" size="lg" disabled={pending} className="w-full md:w-auto">
-      {pending ? <Spinner /> : <Send />}
+    <Button type="submit" size="lg" disabled={pending || isPending} className="w-full md:w-auto">
+      {pending || isPending ? <Spinner /> : <Send />}
       <span>Send Feedback</span>
     </Button>
   );
@@ -32,7 +35,7 @@ function SubmitButton() {
 
 const emojiSuggestions = ['😊', '🤔', '🎉', '😥', '🔥'];
 
-function TextEmotionForm({ onFormSubmit }: { onFormSubmit: () => void }) {
+function TextEmotionForm({ onFormSubmit }: { onFormSubmit: (state: EmotionFormState) => void }) {
   const { user } = useUser();
   const formRef = useRef<HTMLFormElement>(null);
   const [inputValue, setInputValue] = useState('');
@@ -42,23 +45,15 @@ function TextEmotionForm({ onFormSubmit }: { onFormSubmit: () => void }) {
     formRef.current?.querySelector('input')?.focus();
   };
 
-  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const formData = new FormData(e.currentTarget);
-    if (formRef.current) {
-      formAction(formData);
-    }
-  };
-
   const [state, formAction] = useActionState(submitEmotion, initialState);
 
   useEffect(() => {
     if (state.success) {
-      onFormSubmit();
-      setInputValue('');
-      formRef.current?.reset();
+        onFormSubmit(state);
+        setInputValue('');
+        formRef.current?.reset();
     }
-  }, [state.success, onFormSubmit]);
+  }, [state, onFormSubmit]);
 
   return (
     <form ref={formRef} action={formAction} className="space-y-4">
@@ -96,7 +91,7 @@ function TextEmotionForm({ onFormSubmit }: { onFormSubmit: () => void }) {
   );
 }
 
-function CameraEmotionForm({ onFormSubmit }: { onFormSubmit: () => void }) {
+function CameraEmotionForm({ onFormSubmit }: { onFormSubmit: (state: EmotionFormState) => void }) {
   const { user } = useUser();
   const [state, formAction] = useActionState(submitEmotion, initialState);
   const [isCameraLoading, setIsCameraLoading] = useState(true);
@@ -133,10 +128,10 @@ function CameraEmotionForm({ onFormSubmit }: { onFormSubmit: () => void }) {
   
   useEffect(() => {
     if (state.success) {
-      onFormSubmit();
-      setCapturedImage(null);
+        onFormSubmit(state);
+        setCapturedImage(null);
     }
-  }, [state.success, onFormSubmit]);
+  }, [state, onFormSubmit]);
 
   const capturePhoto = () => {
     if (videoRef.current && canvasRef.current) {
@@ -160,22 +155,14 @@ function CameraEmotionForm({ onFormSubmit }: { onFormSubmit: () => void }) {
     setCapturedImage(null);
   };
 
-  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const formData = new FormData(e.currentTarget);
-    if(capturedImage) {
-        formData.set('photoDataUri', capturedImage);
-    }
-    formAction(formData);
-  }
-
   if (isCameraLoading) {
     return <div className="flex justify-center p-8"><Spinner/></div>
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
+    <form action={formAction} className="space-y-4">
       <input type="hidden" name="userId" value={user?.uid} />
+      {capturedImage && <input type="hidden" name="photoDataUri" value={capturedImage} />}
       <div className="relative aspect-video w-full overflow-hidden rounded-md border">
         {capturedImage ? (
             <img src={capturedImage} alt="Captured emotion" className="h-full w-full object-cover" />
@@ -218,17 +205,16 @@ function CameraEmotionForm({ onFormSubmit }: { onFormSubmit: () => void }) {
 }
 
 export function EmotionInputForm() {
-  const [overallState, formAction] = useActionState(submitEmotion, initialState);
   const { user } = useUser();
   const firestore = useFirestore();
   const { addEmotionRecord } = useAppState();
   const { toast } = useToast();
 
-  useEffect(() => {
-    if (overallState.success && overallState.newRecord && user && firestore) {
+  const handleFormSubmit = (state: EmotionFormState) => {
+    if (state.success && state.newRecord && user && firestore) {
       const recordId = new Date().toISOString();
       const newRecord: EmotionRecord = {
-        ...overallState.newRecord,
+        ...state.newRecord,
         id: recordId,
         timestamp: Date.now(),
       };
@@ -242,24 +228,15 @@ export function EmotionInputForm() {
         title: 'Feedback Received!',
         description: 'Check out your new feedback below.',
       });
-    } else if (!overallState.success && overallState.message) {
+    } else if (!state.success && state.message) {
       toast({
         variant: 'destructive',
         title: 'Oops!',
-        description: overallState.message,
+        description: state.message,
       });
     }
-  }, [overallState, addEmotionRecord, toast, user, firestore]);
-  
-  const handleFormSubmit = () => {
-    // This is a bit of a hack to merge states.
-    // A better solution would be a more complex state management, but this is fine for now.
-    // We manually trigger the `formAction` of the main component.
-    const dummyFormData = new FormData();
-    dummyFormData.append('userId', user?.uid || '');
-    dummyFormData.append('input', 'dummy'); // Prevent validation failure
-    formAction(dummyFormData);
   }
+
 
   return (
     <Card>
