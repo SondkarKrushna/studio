@@ -58,6 +58,10 @@ export default function LoginPage() {
     try {
       await signInWithPopup(auth, provider);
     } catch (error: any) {
+      if (error.code === 'auth/popup-closed-by-user') {
+        // User closed the popup, do nothing
+        return;
+      }
       console.error(`Error signing in with ${provider.providerId}`, error);
       setError(error.message);
     } finally {
