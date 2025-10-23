@@ -2,11 +2,13 @@
 
 import { analyzeStudentEmotion } from '@/ai/flows/analyze-student-emotion';
 import { generateAdaptiveFeedback } from '@/ai/flows/generate-adaptive-feedback';
+import { analyzeStudentEmotionFromImage } from '@/ai/flows/analyze-student-emotion-from-image';
 import { Emotion, EmotionRecord } from '@/lib/types';
 import { z } from 'zod';
 import { getAuth } from 'firebase-admin/auth';
 import { initializeAdmin } from '@/firebase/admin';
 import { UserRecord } from 'firebase-admin/lib/auth/user-record';
+import { getFirestore } from 'firebase-admin/firestore';
 
 const emotionFormSchema = z.object({
   userId: z.string(),
@@ -16,16 +18,19 @@ const emotionFormSchema = z.object({
 export type EmotionFormState = {
   success: boolean;
   message: string;
-  newRecord?: Omit<EmotionRecord, 'id' | 'timestamp'> & { id?: string, timestamp?: number};
+  newRecord?: Omit<EmotionRecord, 'id' | 'timestamp'> & { id?: string; timestamp?: number };
 };
 
 export async function submitEmotion(
   prevState: EmotionFormState,
   formData: FormData
 ): Promise<EmotionFormState> {
+  const input = formData.get('input');
+  const photoDataUri = formData.get('photoDataUri');
+
   const validatedFields = emotionFormSchema.safeParse({
     userId: formData.get('userId'),
-    input: formData.get('input'),
+    input: input || (photoDataUri ? 'Photo' : ''),
   });
 
   if (!validatedFields.success) {
@@ -34,32 +39,48 @@ export async function submitEmotion(
       message: validatedFields.error.flatten().fieldErrors.input?.[0] ?? 'Invalid input.',
     };
   }
-  
-  const { userId, input } = validatedFields.data;
+
+  const { userId } = validatedFields.data;
+  const submissionInput = validatedFields.data.input;
 
   try {
-    const emotionResult = await analyzeStudentEmotion({ input });
-    if (!emotionResult || !emotionResult.emotion) {
-      throw new Error('Failed to analyze emotion.');
+    let emotion: Emotion;
+    if (photoDataUri) {
+      const emotionResult = await analyzeStudentEmotionFromImage({ photoDataUri: photoDataUri as string });
+      if (!emotionResult || !emotionResult.emotion) {
+        throw new Error('Failed to analyze emotion from image.');
+      }
+      emotion = emotionResult.emotion;
+    } else if (input) {
+      const emotionResult = await analyzeStudentEmotion({ input: input as string });
+      if (!emotionResult || !emotionResult.emotion) {
+        throw new Error('Failed to analyze emotion.');
+      }
+      emotion = emotionResult.emotion;
+    } else {
+        return {
+            success: false,
+            message: 'No input provided.'
+        }
     }
-    const emotion = emotionResult.emotion as Emotion;
+
 
     const feedbackResult = await generateAdaptiveFeedback({
       emotion,
-      input,
+      input: submissionInput,
     });
     if (!feedbackResult || !feedbackResult.feedback) {
       throw new Error('Failed to generate feedback.');
     }
     const feedback = feedbackResult.feedback;
-    
+
     const newRecord = {
       userId,
-      input,
+      input: submissionInput,
       emotion,
       feedback,
     };
-    
+
     return { success: true, message: 'Feedback generated.', newRecord };
   } catch (error) {
     console.error(error);
@@ -104,25 +125,20 @@ export async function signUpWithEmail(formData: FormData): Promise<SignUpFormSta
   try {
     const adminApp = initializeAdmin();
     if (!adminApp) {
-        return {
-            success: false,
-            message: 'Server is not configured for email sign-up. Please use Google or GitHub.',
-        };
+      return {
+        success: false,
+        message: 'Server is not configured for email sign-up. Please use Google or GitHub.',
+      };
     }
 
     const auth = getAuth(adminApp);
-    
+
     const userRecord = await auth.createUser({
       email,
       password,
       displayName: name,
     });
-    
-    // This part is client-side in the original design.
-    // To do it on the server, we need to initialize a client SDK instance or use Admin SDK for firestore.
-    // For simplicity, we'll assume the user profile document is created on the client upon first login
-    // or through another mechanism. A more robust solution might use a Cloud Function triggered on user creation.
-    
+
     return { success: true, message: 'User created successfully.', user: userRecord };
   } catch (error: any) {
     console.error('Error creating user:', error);
